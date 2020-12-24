@@ -14,29 +14,23 @@ static double dsigmoid(double x) {
 	return x * (1 - x); // since I'm caching values when calculating activations
 }
 
+void init_rand(void) {
+	srandom(time(NULL));
+}
+
 void shuffle_array(int *array, int size) {
-	static int inited = 0;
-	if (!inited) {
-		srand(time(NULL));
-		inited = 1;
-	}
 	if (size <= 1)
 		return;
-	for (int i = 0; i < size - 1; i++) {
-		int j = i + rand() / (RAND_MAX / (size - i) + 1);
-		int tmp = array[j];
-		array[j] = array[i];
-		array[i] = tmp;
+	for (int i = 0; i < size; i++) {
+		int tmp = array[i];
+		int j = random() % size;
+		array[i] = array[j];
+		array[j] = tmp;
 	}
 }
 
 double drand(void) {
-	static int inited = 0;
-	if (!inited) {
-		srand(time(NULL));
-		inited = 1;
-	}
-	return (double)rand() / (double)RAND_MAX;
+	return (double)random() / (double)RAND_MAX;
 }
 
 struct layer *init_layer(struct layer *prev, struct layer *next, int sz) {
@@ -71,6 +65,8 @@ struct neural_net *init_neural_net(int nr_inputs, int nr_outputs,
 	net->nr_inputs = nr_inputs;
 	net->nr_outputs = nr_outputs;
 	net->nr_hidden = nr_hidden;
+
+	init_rand();
 
 	prev = net->input = init_layer(NULL, NULL, nr_inputs);
 	for (int i = 0; i < nr_hidden; i ++) {
@@ -132,11 +128,6 @@ void deinit_neural_net(struct neural_net *net) {
 };
 
 struct training_entry *get_rand_entry(struct training_set *set) {
-	static int inited = 0;
-	if (!inited) {
-		srand(time(NULL));
-		inited = 1;
-	}
 	return &set->entries[rand() % set->size];
 }
 

@@ -24,8 +24,8 @@ struct training_set *init_logic_gate_set(struct neural_net *net) {
 }
 
 int main(int argc, char **argv) {
-	int epochs = 10000;
-	double learning_rate = 0.1;
+	int epochs = 1000;
+	double learning_rate = 0.7;
 	struct training_set *set;
 	struct neural_net *net;
 	if (argc >= 2)
