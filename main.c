@@ -24,10 +24,15 @@ struct training_set *init_logic_gate_set(struct neural_net *net) {
 }
 
 int main(int argc, char **argv) {
-	int epochs = 1000;
+	int epochs = 10000;
 	double learning_rate = 0.7;
 	struct training_set *set;
 	struct neural_net *net;
+	int inputs = 2;
+	int outputs = 1;
+	int hidden_layers = 1;
+	int neurons_per_layer = 2;
+
 	if (argc >= 2)
 		epochs = atoi(argv[1]);
 	if (argc >= 3)
@@ -35,7 +40,7 @@ int main(int argc, char **argv) {
 
 	printf("%d epochs with learning rate %f\n", epochs, learning_rate);
 
-	net = init_neural_net(2, 1, 1, 2);
+	net = init_neural_net(inputs, outputs, hidden_layers, neurons_per_layer);
 	set = init_logic_gate_set(net);
 
 	train(net, set, epochs, learning_rate);
