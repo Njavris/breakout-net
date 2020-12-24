@@ -179,9 +179,14 @@ static void calc_layer_activation(struct neural_net *net, struct layer *lyr) {
 		calc_layer_activation(net, next);
 }
 
-void calc_activation(struct neural_net *net, struct training_entry *val) {
+void calc_activation(struct neural_net *net, double *inputs, int nr_inputs) {
+	if (nr_inputs != net->nr_inputs) {
+		printf("Error: Net has %d inputs, but passed %d!!!\n",
+					net->nr_inputs, nr_inputs);
+		return;
+	}
 	for (int i = 0; i < net->nr_inputs; i++)
-		net->input->tmp[i] = val->inputs[i];
+		net->input->tmp[i] = inputs[i];
 	calc_layer_activation(net, net->hidden);
 }
 
@@ -194,9 +199,10 @@ static void calc_layer_deltas(struct neural_net *net, struct layer *lyr,
 		if (val) { // output layer
 			delta = val->outputs[i] - lyr->tmp[i];
 		} else { // hidden layer
-			for (int j; j < next->size; j++)
+			for (int j = 0; j < next->size; j++) {
 				delta += next->deltas[j] *
-					next->weights[i * prev->size + j];
+					next->weights[j * lyr->size + i];
+			}
 		}
 		lyr->deltas[i] = delta * net->d_activ(lyr->tmp[i]);
 	}
@@ -222,13 +228,16 @@ void train(struct neural_net *net, struct training_set *set,
 	int *order = (int *)alloc(set->size * sizeof(int));
 	for (int i = 0; i < set->size; i++) order[i] = i;
 
+	printf("Training...\n");
 	for (int i = 0; i < epoch_cnt; i++) {
+		if (i && !(i % 100000))
+			printf("%d epochs done\n", i);
 		// shuffle for SGD
 		shuffle_array(order, set->size);
 		for (int j = 0; j < set->size; j++) {
 			int it = order[j];
 			struct training_entry *entry = &set->entries[it];
-			calc_activation(net, entry);
+			calc_activation(net, entry->inputs, net->nr_inputs);
 			calc_layer_deltas(net, net->output, entry);
 			apply_layer_deltas(net, net->output, learning_rate);
 		}
@@ -247,7 +256,7 @@ void test_training_set(struct neural_net *net, struct training_set *set) {
 		for (int j = 0; j < net->nr_outputs; j++)
 			printf("%f ", entry->outputs[j]);
 
-		calc_activation(net, entry);
+		calc_activation(net, entry->inputs, net->nr_inputs);
 
 		printf("| Calculated: ");
 		for (int j = 0; j < net->nr_outputs; j++)

@@ -56,7 +56,7 @@ void deinit_training_set(struct training_set *set);
 void shuffle_array(int *array, int size);
 struct training_entry *get_rand_entry(struct training_set *set);
 
-void calc_activation(struct neural_net *net, struct training_entry *val);
+void calc_activation(struct neural_net *net, double *inputs, int nr_inputs);
 void train(struct neural_net *net, struct training_set *set,
 		int epoch_cnt, double learning_rate);
 void test_training_set(struct neural_net *net, struct training_set *set);
