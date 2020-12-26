@@ -35,22 +35,16 @@ struct breakout_screen {
 	int buffer_sz;
 };
 
-struct breakout *breakout_init(void) {
+struct breakout *init_breakout(void) {
 	struct breakout *brk = (struct breakout *)
 				alloc(sizeof(struct breakout));
 	struct breakout_screen *scr = (struct breakout_screen *)
 				alloc(sizeof(struct breakout_screen));
 	struct block *blck;
 	brk->scr = scr;
-	brk->ball_pos_x = (SCREEN_WIDTH / 2);
-	brk->ball_pos_y = (SCREEN_HEIGHT / 2);
-	brk->ball_vel_x = -1;
-	brk->ball_vel_y = 1;
 	brk->game_over = 0;
 	brk->nr_blocks = 0;
 	blck = (struct block *)alloc(sizeof(struct block));
-	blck->pos_x = 0;	
-	blck->pos_y = SCREEN_HEIGHT - BLOCK_HEIGHT;
 	blck->width = 2 * BLOCK_WIDTH;
 	blck->height = BLOCK_HEIGHT / 2;
 	blck->draw = 1;
@@ -112,12 +106,13 @@ struct breakout *breakout_init(void) {
                            scr->width,
                            scr->height);
 
+	breakout_reset(brk);
 	return brk;
 }
 
 int breakout_get_screen(struct breakout *brk, uint8_t *dst, int sz) {
 	struct breakout_screen *scr = brk->scr;
-	int len = scr->buffer_sz / 3 ? sz : scr->buffer_sz / 3;
+	int len = (scr->buffer_sz / 3) > sz ? sz : scr->buffer_sz / 3;
 
 	for (int i = 0; i < len; i++) {
 		uint8_t val = 0;
@@ -128,6 +123,11 @@ int breakout_get_screen(struct breakout *brk, uint8_t *dst, int sz) {
 
 	return 0;
 }
+
+int breakout_get_screen_sz(struct breakout *brk) {
+	struct breakout_screen *scr = brk->scr;
+	return scr->buffer_sz / 3;
+};
 
 int breakout_get_score(struct breakout *brk) {
 	return brk->score;
@@ -145,7 +145,7 @@ void breakout_reset(struct breakout *brk) {
 		blck = next;
 	}
 	
-	brk->ball_pos_x = (SCREEN_WIDTH / 2);
+	brk->ball_pos_x = (SCREEN_WIDTH / 4);
 	brk->ball_pos_y = (SCREEN_HEIGHT / 2);
 	brk->ball_vel_x = -1;
 	brk->ball_vel_y = 1;
@@ -154,7 +154,7 @@ void breakout_reset(struct breakout *brk) {
 	memset(scr->buffer, 0, scr->buffer_sz);
 }
 
-int breakout_deinit(struct breakout *brk) {
+int deinit_breakout(struct breakout *brk) {
 	struct breakout_screen *scr = brk->scr;
 	struct block *blck = brk->blck;
 	SDL_DestroyTexture(scr->buf_txt);
@@ -244,20 +244,20 @@ static void update_ball(struct breakout *brk, int paddle_vel_x) {
 
 		if (blck->draw && (((ball_edge_y1 == blck_edge_y1) ||
 				(ball_edge_y0 == blck_edge_y0)) && 
-				(((ball_edge_x1 < blck_edge_x1) &&
-				(ball_edge_x1 > blck_edge_x0)) ||
-				(((ball_edge_x0 < blck_edge_x1) &&
-				(ball_edge_x0 > blck_edge_x0)))))) {
+				(((ball_edge_x1 <= blck_edge_x1) &&
+				(ball_edge_x1 >= blck_edge_x0)) ||
+				(((ball_edge_x0 <= blck_edge_x1) &&
+				(ball_edge_x0 >= blck_edge_x0)))))) {
 			col = 1;
 			brk->ball_vel_y = (-1) * brk->ball_vel_y;
 		} 
 
 		if (blck->draw && (((ball_edge_x1 == blck_edge_x1) ||
 				(ball_edge_x0 == blck_edge_x0)) && 
-				(((ball_edge_y0 < blck_edge_y0) &&
-				(ball_edge_y0 > blck_edge_y1)) ||
-				(((ball_edge_y1 > blck_edge_y0) &&
-				(ball_edge_y1 < blck_edge_y1)))))) {
+				(((ball_edge_y0 <= blck_edge_y0) &&
+				(ball_edge_y0 >= blck_edge_y1)) ||
+				(((ball_edge_y1 >= blck_edge_y0) &&
+				(ball_edge_y1 <= blck_edge_y1)))))) {
 			col = 1;
 			brk->ball_vel_x = (-1) * brk->ball_vel_x;
 		} 
@@ -265,6 +265,7 @@ static void update_ball(struct breakout *brk, int paddle_vel_x) {
 			if (blck != brk->blck) {
 				blck->draw = 0;
 				brk->score++;
+				break;
 			} else {
 				brk->ball_vel_x += paddle_vel_x;
 			}
