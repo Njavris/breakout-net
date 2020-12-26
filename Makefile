@@ -1,7 +1,7 @@
 PROJECT:=neuralnet
 CC?=gcc
-CFLAGS+=-lm -O3 -I.
-SRC:=	main.c neural_net.c
+CFLAGS+=-lm -lpthread -lSDL2 -lSDL2main -O3 -I.
+SRC:=	main.c neural_net.c breakout.c
 
 all:
 	mkdir -p bin

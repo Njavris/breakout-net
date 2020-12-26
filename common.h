@@ -3,6 +3,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 // added for experiments with memory layout on performance
 
@@ -16,5 +17,11 @@ inline void release(void *p) {
 	free(p);
 }
 
+inline void init_rand(void) {
+	srandom(time(NULL));
+}
 
+inline double drand(void) {
+	return (double)random() / (double)RAND_MAX;
+}
 #endif

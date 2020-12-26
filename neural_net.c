@@ -2,7 +2,6 @@
 #include "common.h"
 
 #include <stdio.h>
-#include <time.h>
 #include <math.h>
 
 static double sigmoid(double x) {
@@ -14,10 +13,6 @@ static double dsigmoid(double x) {
 	return x * (1 - x); // since I'm caching values when calculating activations
 }
 
-void init_rand(void) {
-	srandom(time(NULL));
-}
-
 void shuffle_array(int *array, int size) {
 	if (size <= 1)
 		return;
@@ -27,10 +22,6 @@ void shuffle_array(int *array, int size) {
 		array[i] = array[j];
 		array[j] = tmp;
 	}
-}
-
-double drand(void) {
-	return (double)random() / (double)RAND_MAX;
 }
 
 struct layer *init_layer(struct layer *prev, struct layer *next, int sz) {
