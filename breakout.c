@@ -301,7 +301,7 @@ int breakout_run(struct breakout *brk) {
 		if (event.type == SDL_QUIT)
 			ret = -1;
 		if (event.type == SDL_KEYDOWN) {
-//			if (brk->human_input) {
+			if (brk->human_input) {
 				if ((char)event.key.keysym.sym == 'a')
 					paddle_vel_x = -1;
 				if ((char)event.key.keysym.sym == 'd')
@@ -314,7 +314,7 @@ int breakout_run(struct breakout *brk) {
 					breakout_reset(brk);
 				change_paddle_pos(brk, paddle_vel_x,
 						paddle_vel_y);
-//			}
+			}
 		}
 	}
 

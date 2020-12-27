@@ -80,7 +80,7 @@ void deep_q_learn(void) {
 	double exploration_rate = 1.0f;
 	double min_exploration_rate = 0.01f;
 	double max_exploration_rate = 1.0f;
-	double exploration_decay_rate = 0.0001f;
+	double exploration_decay_rate = 0.001f;
 	struct experience *curr, *next = NULL;
 
 	struct breakout *brk = init_breakout();
@@ -168,9 +168,9 @@ void deep_q_learn(void) {
 			ep_cnt ++;
 			stat_score += score;
 
-			if (!(ep_cnt % 1000)) {
+			if (!(ep_cnt % 100)) {
 				printf("After %d episodes"
-					" score/1k episodes: %f eps:%f\n",
+					" 100 ep avg score: %f eps:%f\n",
 						ep_cnt,
 						(double)stat_score / 1000.0f,
 						exploration_rate);
