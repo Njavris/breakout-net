@@ -1,6 +1,6 @@
 #include "qlearning.h"
 #include "common.h"
-
+#include <stdio.h>
 
 struct qlearning *init_qlearning(struct neural_net *net, int input_sz,
 					int experiences) {
@@ -48,6 +48,7 @@ struct experience *get_rand_experience(struct qlearning *qlrn) {
 		idx %= qlrn->exp_cnt;
 		if (!qlrn->exp_list[idx].screen0)
 			qlrn->exp_list[idx].empty = 1;
+
 		if (!qlrn->exp_list[idx].empty)
 			return &qlrn->exp_list[idx];
 	}

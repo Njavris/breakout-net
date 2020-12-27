@@ -10,7 +10,7 @@ struct experience {
 	double *state0;
 	double *state1;
 	int screen0;
-int action;
+	int action;
 	double reward;
 };
 

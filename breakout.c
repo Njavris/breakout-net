@@ -118,7 +118,7 @@ int breakout_get_screen(struct breakout *brk, double **dst, int sz) {
 		double val = 0;
 		for (int j = 0; j < 3; j++)
 			val = (scr->buffer[i * 3 + j]) ? j + 1 : val;
-		(*dst)[i] = (double)val / 3.0;
+		(*dst)[i] = (double)val;
 	}
 
 	return 0;
@@ -303,9 +303,9 @@ int breakout_run(struct breakout *brk) {
 		if (event.type == SDL_KEYDOWN) {
 			if (brk->human_input) {
 				if ((char)event.key.keysym.sym == 'a')
-					paddle_vel_x = -1;
+					paddle_vel_x += -1;
 				if ((char)event.key.keysym.sym == 'd')
-					paddle_vel_x = 1;
+					paddle_vel_x += 1;
 //				if ((char)event.key.keysym.sym == 'w')
 //					paddle_vel_y = -1;
 //				if ((char)event.key.keysym.sym == 's')
@@ -313,7 +313,7 @@ int breakout_run(struct breakout *brk) {
 				if ((char)event.key.keysym.sym == 'r')
 					breakout_reset(brk);
 				change_paddle_pos(brk, paddle_vel_x,
-						paddle_vel_y);
+							paddle_vel_y);
 			}
 		}
 	}

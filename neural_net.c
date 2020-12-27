@@ -218,8 +218,8 @@ static void calc_layer_deltas(struct neural_net *net, struct layer *lyr,
 
 void calc_deltas(struct neural_net *net, double *outputs) {
 	struct training_entry entry;
-	entry,outputs = outputs;
-	calc_layer_deltas(net, net->output ,&entry);
+	entry.outputs = outputs;
+	calc_layer_deltas(net, net->output, &entry);
 }
 
 static void apply_layer_deltas(struct neural_net *net, struct layer *lyr,
@@ -240,11 +240,10 @@ void apply_deltas(struct neural_net *net, double learning_rate) {
 }
 
 static void zero_layer_deltas(struct neural_net *net, struct layer *lyr) {
-	struct layer *prev = lyr->prev, *next = lyr->next; 
 	for (int i = 0; i < lyr->size; i++)
 		lyr->deltas[i] = 0.0f;
-	if (prev && prev != net->input)
-		zero_layer_deltas(net, prev);
+	if (lyr->prev && lyr->prev != net->input)
+		zero_layer_deltas(net, lyr->prev);
 }
 
 void zero_deltas(struct neural_net *net) {
