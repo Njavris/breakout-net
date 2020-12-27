@@ -33,6 +33,6 @@ int breakout_run(struct breakout *brk);
 void breakout_reset(struct breakout *brk);
 void change_paddle_pos(struct breakout *brk, int delta_x, int delta_y);
 int breakout_get_score(struct breakout *brk);
-int breakout_get_screen(struct breakout *brk, uint8_t *dst, int sz);
+int breakout_get_screen(struct breakout *brk, double **dst, int sz);
 int breakout_get_screen_sz(struct breakout *brk);
 #endif

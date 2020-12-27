@@ -30,6 +30,7 @@ struct neural_net {
 	int nr_inputs;
 	int nr_outputs;
 	int nr_hidden;
+	int hidden_size;
 	struct layer *input;
 	struct layer *output;
 	struct layer *hidden;
@@ -57,8 +58,15 @@ void shuffle_array(int *array, int size);
 struct training_entry *get_rand_entry(struct training_set *set);
 
 void calc_activation(struct neural_net *net, double *inputs, int nr_inputs);
+double *get_outputs(struct neural_net *net);
+void calc_deltas(struct neural_net *net, double *outputs);
+void apply_deltas(struct neural_net *net, double learning_rate);
+void zero_deltas(struct neural_net *net);
 void train(struct neural_net *net, struct training_set *set,
 		int epoch_cnt, double learning_rate);
 void test_training_set(struct neural_net *net, struct training_set *set);
 void dump_neural_net(struct neural_net *net);
+void copy_neural_net(struct neural_net *in, struct neural_net **out);
+void set_sigmoid(struct neural_net *net);
+void set_relu(struct neural_net *net);
 #endif

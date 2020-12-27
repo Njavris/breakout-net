@@ -110,15 +110,15 @@ struct breakout *init_breakout(void) {
 	return brk;
 }
 
-int breakout_get_screen(struct breakout *brk, uint8_t *dst, int sz) {
+int breakout_get_screen(struct breakout *brk, double **dst, int sz) {
 	struct breakout_screen *scr = brk->scr;
 	int len = (scr->buffer_sz / 3) > sz ? sz : scr->buffer_sz / 3;
 
 	for (int i = 0; i < len; i++) {
-		uint8_t val = 0;
+		double val = 0;
 		for (int j = 0; j < 3; j++)
 			val = (scr->buffer[i * 3 + j]) ? j + 1 : val;
-		dst[i] = val;
+		(*dst)[i] = (double)val / 3.0;
 	}
 
 	return 0;
@@ -152,6 +152,7 @@ void breakout_reset(struct breakout *brk) {
 	brk->game_over = 0;
 	brk->score = 0;
 	memset(scr->buffer, 0, scr->buffer_sz);
+	breakout_run(brk);
 }
 
 int deinit_breakout(struct breakout *brk) {
@@ -300,7 +301,7 @@ int breakout_run(struct breakout *brk) {
 		if (event.type == SDL_QUIT)
 			ret = -1;
 		if (event.type == SDL_KEYDOWN) {
-			if (brk->human_input) {
+//			if (brk->human_input) {
 				if ((char)event.key.keysym.sym == 'a')
 					paddle_vel_x = -1;
 				if ((char)event.key.keysym.sym == 'd')
@@ -313,7 +314,7 @@ int breakout_run(struct breakout *brk) {
 					breakout_reset(brk);
 				change_paddle_pos(brk, paddle_vel_x,
 						paddle_vel_y);
-			}
+//			}
 		}
 	}
 

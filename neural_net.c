@@ -1,8 +1,7 @@
 #include "neural_net.h"
-#include "common.h"
-
 #include <stdio.h>
 #include <math.h>
+#include "common.h"
 
 static double sigmoid(double x) {
 	return 1 / (1 + exp(-x));
@@ -13,10 +12,20 @@ static double dsigmoid(double x) {
 	return x * (1 - x); // since I'm caching values when calculating activations
 }
 
+static double relu(double x) {
+//	return (x <= 0.0f) ? 0.0f : x;
+	return (x < 0.0f) ? 0.00001f : x;	// leaky ReLu for healthy neurons
+}
+
+static double drelu(double x) {
+//	return (x < 0) ? 0 : 1;
+	return (x == 0.0f) ? 0.0f : 1.0f;
+}
+
 void shuffle_array(int *array, int size) {
 	if (size <= 1)
 		return;
-	for (int i = 0; i < size; i++) {
+	for (int i = 0; i < size / 2; i++) {
 		int tmp = array[i];
 		int j = random() % size;
 		array[i] = array[j];
@@ -56,6 +65,7 @@ struct neural_net *init_neural_net(int nr_inputs, int nr_outputs,
 	net->nr_inputs = nr_inputs;
 	net->nr_outputs = nr_outputs;
 	net->nr_hidden = nr_hidden;
+	net->hidden_size = hidden_size;
 
 	init_rand();
 
@@ -69,10 +79,18 @@ struct neural_net *init_neural_net(int nr_inputs, int nr_outputs,
 	}
 	net->output = init_layer(prev, NULL, nr_outputs);
 	prev->next = net->output;
-	net->activ = sigmoid;
-	net->d_activ = dsigmoid;
 
 	return net;
+}
+
+void set_sigmoid(struct neural_net *net) {
+	net->activ = sigmoid;
+	net->d_activ = dsigmoid;
+}
+
+void set_relu(struct neural_net *net) {
+	net->activ = relu;
+	net->d_activ = drelu;
 }
 
 static void release_layer(struct layer *layer) {
@@ -162,14 +180,20 @@ static void calc_layer_activation(struct neural_net *net, struct layer *lyr) {
 }
 
 void calc_activation(struct neural_net *net, double *inputs, int nr_inputs) {
-	if (nr_inputs != net->nr_inputs) {
+	if (inputs && nr_inputs != net->nr_inputs) {
 		printf("Error: Net has %d inputs, but passed %d!!!\n",
 					net->nr_inputs, nr_inputs);
 		return;
 	}
-	for (int i = 0; i < net->nr_inputs; i++)
-		net->input->tmp[i] = inputs[i];
+	if (inputs && nr_inputs) {
+		for (int i = 0; i < net->nr_inputs; i++)
+			net->input->tmp[i] = inputs[i];
+	}
 	calc_layer_activation(net, net->hidden);
+}
+
+double *get_outputs(struct neural_net *net) {
+	return net->output->tmp;
 }
 
 static void calc_layer_deltas(struct neural_net *net, struct layer *lyr, 
@@ -192,6 +216,12 @@ static void calc_layer_deltas(struct neural_net *net, struct layer *lyr,
 		calc_layer_deltas(net, prev, NULL);
 }
 
+void calc_deltas(struct neural_net *net, double *outputs) {
+	struct training_entry entry;
+	entry,outputs = outputs;
+	calc_layer_deltas(net, net->output ,&entry);
+}
+
 static void apply_layer_deltas(struct neural_net *net, struct layer *lyr,
 				double learning_rate) {
 	struct layer *prev = lyr->prev, *next = lyr->next;
@@ -203,6 +233,22 @@ static void apply_layer_deltas(struct neural_net *net, struct layer *lyr,
 	}
 	if (prev && prev != net->input)
 		apply_layer_deltas(net, prev, learning_rate);
+}
+
+void apply_deltas(struct neural_net *net, double learning_rate) {
+	apply_layer_deltas(net, net->output, learning_rate);
+}
+
+static void zero_layer_deltas(struct neural_net *net, struct layer *lyr) {
+	struct layer *prev = lyr->prev, *next = lyr->next; 
+	for (int i = 0; i < lyr->size; i++)
+		lyr->deltas[i] = 0.0f;
+	if (prev && prev != net->input)
+		zero_layer_deltas(net, prev);
+}
+
+void zero_deltas(struct neural_net *net) {
+	zero_layer_deltas(net, net->output);
 }
 
 void train(struct neural_net *net, struct training_set *set,
@@ -220,6 +266,7 @@ void train(struct neural_net *net, struct training_set *set,
 			int it = order[j];
 			struct training_entry *entry = &set->entries[it];
 			calc_activation(net, entry->inputs, net->nr_inputs);
+			zero_layer_deltas(net, net->output);
 			calc_layer_deltas(net, net->output, entry);
 			apply_layer_deltas(net, net->output, learning_rate);
 		}
@@ -277,4 +324,34 @@ static void dump_layers(struct neural_net *net, struct layer *lyr, int it) {
 void dump_neural_net(struct neural_net *net) {
 	printf("Dump:\n");
 	dump_layers(net, net->input, 0);
+}
+
+void copy_neural_net(struct neural_net *in, struct neural_net **out) {
+	struct neural_net *new = *out;
+	struct layer *in_curr, *in_next, *out_curr, *out_next;
+	if (!new) {
+		new = init_neural_net(in->nr_inputs, in->nr_outputs,
+				in->nr_hidden, in->hidden_size);
+		new->activ = in->activ;
+		new->d_activ = in->d_activ;
+	}
+
+	in_next = in->input;
+	out_next = new->input;
+
+	while (in_next) {
+		in_curr = in_next;
+		out_curr = out_next;
+		in_next = in_curr->next;
+		out_next = out_curr->next;
+
+		memcpy(out_curr->biases, in_curr->biases,
+					out_curr->size * sizeof(double));
+		if (out_curr->prev) {
+			struct layer *pr = out_curr->prev;
+			memcpy(out_curr->weights, in_curr->weights,
+				pr->size * out_curr->size * sizeof(double));
+		}
+	}
+	*out = new;
 }
