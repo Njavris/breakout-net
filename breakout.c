@@ -300,20 +300,25 @@ int breakout_run(struct breakout *brk) {
 	int paddle_vel_x = 0, paddle_vel_y = 0;
 
 	static uint32_t last_tick = 0;
-	int do_ui = brk->human_input || (SDL_GetTicks() - last_tick >= 16);
+	static int slow_mode = 1;
+	int do_ui = brk->human_input || slow_mode || (SDL_GetTicks() - last_tick >= 16);
 	if (do_ui) {
 		last_tick = SDL_GetTicks();
 		while (SDL_PollEvent(&event)) {
 			if (event.type == SDL_QUIT)
 				ret = -1;
-			if (event.type == SDL_KEYDOWN && brk->human_input) {
-				if ((char)event.key.keysym.sym == 'a')
-					paddle_vel_x += -1;
-				if ((char)event.key.keysym.sym == 'd')
-					paddle_vel_x += 1;
-				if ((char)event.key.keysym.sym == 'r')
-					breakout_reset(brk);
-				change_paddle_pos(brk, paddle_vel_x, paddle_vel_y);
+			if (event.type == SDL_KEYDOWN) {
+				if (event.key.keysym.sym == SDLK_p && !event.key.repeat)
+					slow_mode = !slow_mode;
+				if (brk->human_input) {
+					if ((char)event.key.keysym.sym == 'a')
+						paddle_vel_x += -1;
+					if ((char)event.key.keysym.sym == 'd')
+						paddle_vel_x += 1;
+					if ((char)event.key.keysym.sym == 'r')
+						breakout_reset(brk);
+					change_paddle_pos(brk, paddle_vel_x, paddle_vel_y);
+				}
 			}
 		}
 	}
@@ -333,7 +338,7 @@ int breakout_run(struct breakout *brk) {
 		SDL_RenderCopy(scr->ren, scr->buf_txt, NULL, NULL);
 		SDL_RenderPresent(scr->ren);
 	}
-	if (brk->human_input)
-		SDL_Delay(1000 / 15);
+	if (brk->human_input || slow_mode)
+		SDL_Delay(1000 / (brk->human_input ? 15 : 30));
 	return (ret < 0) ? ret : !brk->game_over;
 };
