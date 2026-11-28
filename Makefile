@@ -1,6 +1,6 @@
 PROJECT:=neuralnet
 CC?=gcc
-CFLAGS+=-lm -lpthread -lSDL2 -lSDL2main  -O3 
+CFLAGS+=-lm -lpthread $(shell pkg-config --cflags --libs sdl2) -O3
 SRC:=main.c neural_net.c breakout.c qlearning.c
 
 all:

@@ -171,6 +171,7 @@ int deinit_breakout(struct breakout *brk) {
 	
 	release(brk->scr);
 	release(brk);
+	return 0;
 }
 
 static void draw_block(struct breakout *brk, int color,
