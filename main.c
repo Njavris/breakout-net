@@ -69,145 +69,123 @@ static void breakout(void) {
 	deinit_breakout(brk);
 }
 
+static void build_state(double *dst, struct breakout *brk) {
+	double paddle_cx = brk->blck->pos_x + brk->blck->width * 0.5;
+	dst[0] = paddle_cx / 48.0;
+	dst[1] = brk->ball_pos_x / 48.0;
+	dst[2] = brk->ball_pos_y / 64.0;
+	dst[3] = (double)brk->ball_vel_x;
+	dst[4] = (double)brk->ball_vel_y;
+	dst[5] = (brk->ball_pos_x - paddle_cx) / 48.0;
+}
+
 void deep_q_learn(void) {
-	int nr_episodes = 10000000;
-	int max_steps_per_episode = 100000;
-	int num_experiences = 1000;
-	int batch_size = 750;
-	int target_net_delay = 1000;
-	double learning_rate = 0.01f;
-	double gamma = 0.9f;
-	double eps_rate = 1.0f;
-	double min_eps_rate = 0.01f;
-	double max_eps_rate = 1.0f;
-	double eps_decay_rate = 0.001f;
-	struct experience *curr, *next = NULL;
+	int max_steps_per_episode = 10000;
+	int num_experiences = 50000;
+	int batch_size = 32;
+	int train_freq = 4;
+	double learning_rate = 0.001;
+	double gamma = 0.95;
+	double tau = 0.005;
+	double eps_rate = 1.0;
+	double min_eps_rate = 0.02;
+	double max_eps_rate = 1.0;
+	double eps_decay_rate = 0.005;
 
 	struct breakout *brk = init_breakout();
-	int screen_sz = breakout_get_screen_sz(brk);
-	struct neural_net *net = init_neural_net(screen_sz, 2, 3, 256);
+	int state_sz = 6, nr_actions = 3;
+	struct neural_net *net = init_neural_net(state_sz, nr_actions, 2, 32);
 	set_relu(net);
-	struct qlearning *qlrn = init_qlearning(net, screen_sz, num_experiences);
+	net->linear_output = 1;
+	struct qlearning *qlrn = init_qlearning(net, state_sz, num_experiences);
 
-	int learn = 1;
-	int ep_cnt = 0;
-	int frame_cnt = 0;
-	int stat_score = 0;
-	int ep_frame_cnt = 0;
-	int reward_non_zero = 0;
-	int reward_zero = 0;
-	int nr_batches = 0;
-	int target_net_upd = 0;
+	int learn = 1, ep_cnt = 0, frame_cnt = 0, ep_frame_cnt = 0;
+	int stat_score = 0, nr_batches = 0;
 
-//	brk->human_input = 1;
 	while (learn) {
-		int action, direction;
-		double eps_rate_threshold = drand();
-		curr = next;
-		next = get_next_experience(qlrn);
-		if (curr) {
-			breakout_get_screen(brk, &curr->state1, screen_sz);
-			curr->reward = 1;
-			curr->empty = 0;
-		}
-		if (next) {
-			breakout_get_screen(brk, &next->state0, screen_sz);
-			next->screen0 = 1;
-		}
+		struct experience *e = get_next_experience(qlrn);
+		build_state(e->state0, brk);
 
-
-		if (eps_rate_threshold > eps_rate) {
-			double *screen = qlearning_get_net_inputs(qlrn);
-			breakout_get_screen(brk, &screen, screen_sz);
-			action = qlearning_max_action(qlrn, qlrn->net); 
+		int action;
+		if (drand() > eps_rate) {
+			calc_activation(qlrn->net, e->state0, state_sz);
+			action = qlearning_max_action(qlrn, qlrn->net);
 		} else {
-			action = random() % 2;
+			action = random() % nr_actions;
 		}
-		direction = (!action) ? 1 : -1;
-		change_paddle_pos(brk, direction, 0);
-		
 
-		next->action = action;
+		int prev_score = breakout_get_score(brk);
+		change_paddle_pos(brk, action - 1, 0);
 		int ret = breakout_run(brk);
+		int score = breakout_get_score(brk);
+		int done = (!ret || ep_frame_cnt >= max_steps_per_episode);
 
-		if (frame_cnt && !(frame_cnt % num_experiences)) {
-			struct neural_net *net = qlrn->net;
+		build_state(e->state1, brk);
+
+		e->action = action;
+		e->reward = (double)(score - prev_score) +
+			(brk->paddle_hit ? 1.0 : 0.0) +
+			((!ret && score < brk->nr_blocks) ? -1.0 : 0.0);
+		e->done = done;
+		e->empty = 0;
+
+		if (qlrn->exp_filled >= batch_size && !(frame_cnt % train_freq)) {
 			struct neural_net *target_net = qlrn->target_net;
-			nr_batches ++;
+			nr_batches++;
 			for (int i = 0; i < batch_size; i++) {
-				double *target_outputs, *outputs; 
-
 				struct experience *tmp = get_rand_experience(qlrn);
 				if (!tmp)
 					continue;
 
-				calc_activation(net, tmp->state0, net->nr_inputs);
-				if (tmp->reward) {
-					reward_non_zero ++;
-					calc_activation(target_net, tmp->state1, target_net->nr_inputs);
-				} else {
-					reward_zero ++;
+				double max_q = 0.0;
+				if (!tmp->done) {
+					calc_activation(net, tmp->state1, state_sz);
+					int best_a = qlearning_max_action(qlrn, net);
+					calc_activation(target_net, tmp->state1, state_sz);
+					max_q = get_outputs(target_net)[best_a];
 				}
 
-				target_outputs = get_outputs(target_net);
-				outputs = get_outputs(qlrn->net);
-				for (int j = 0; j < target_net->nr_outputs; j++) {
-					if (tmp->reward) {
-						target_outputs[j] = tmp->reward + gamma * target_outputs[j];
-						target_outputs[j] += outputs[j];
-						target_outputs[j] /= 2.0;
-					} else {
-						target_outputs[j] = 0.0f;
-					}
-				}
+				calc_activation(net, tmp->state0, state_sz);
+				double *outputs = get_outputs(net);
+				double target[3] = { outputs[0], outputs[1], outputs[2] };
+
+				double td = (tmp->reward + gamma * max_q) - outputs[tmp->action];
+				if (td > 1.0) td = 1.0;
+				else if (td < -1.0) td = -1.0;
+				target[tmp->action] = outputs[tmp->action] + td;
+
 				zero_deltas(net);
-				calc_deltas(net, target_outputs);
-				apply_deltas(net, learning_rate);
-
-				tmp->screen0 = 0;
-				tmp->reward = 0;
+				calc_deltas(net, target);
+				accum_deltas(net);
 			}
+			adam_step(net, batch_size, learning_rate);
+			soft_copy_neural_net(net, target_net, tau);
 		}
 
-		if (frame_cnt && !(frame_cnt % target_net_delay)) {
-			target_net_upd ++;
-			qlearning_duplicate_net(qlrn);
-		}
-
-		if (!ret || ep_frame_cnt > max_steps_per_episode) {
+		if (done) {
 			ep_frame_cnt = 0;
-			int score = breakout_get_score(brk);
-			next->reward = score;
- 			breakout_reset(brk);
+			breakout_reset(brk);
 
 			eps_rate = min_eps_rate +
 				(max_eps_rate - min_eps_rate) *
-				exp(-1.0f * eps_decay_rate * ep_cnt);
-			ep_cnt ++;
+				exp(-eps_decay_rate * ep_cnt);
+			ep_cnt++;
 			stat_score += score;
 
 			if (!(ep_cnt % 100)) {
-				printf("After %d episodes"
-					" 100 ep avg score: %f eps:%f, "
-					"Rewards zero: %d non zero: %d "
-					"batches: %d target_updates: %d\n",
-						ep_cnt,
-						(double)stat_score / 1000.0f,
-						eps_rate, reward_zero,
-						reward_non_zero, nr_batches,
-						target_net_upd);
-				target_net_upd = 0;
+				printf("After %d episodes 100 ep avg score: %.2f eps: %.3f batches: %d\n",
+					ep_cnt, (double)stat_score / 100.0,
+					eps_rate, nr_batches);
+				fflush(stdout);
 				nr_batches = 0;
 				stat_score = 0;
-				reward_zero = 0;
-				reward_non_zero = 0;
 			}
 		}
 
 		if (ret < 0)
 			learn = 0;
-		frame_cnt ++;
-		ep_frame_cnt ++;
+		frame_cnt++;
+		ep_frame_cnt++;
 	}
 
 	deinit_qlearning(qlrn);

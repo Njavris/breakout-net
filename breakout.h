@@ -22,6 +22,7 @@ struct breakout {
 	int ball_vel_y;
 	int nr_blocks;
 	int score;
+	int paddle_hit;
 	struct block *blck;
 	int human_input;
 };

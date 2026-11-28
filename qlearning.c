@@ -29,6 +29,10 @@ struct qlearning *init_qlearning(struct neural_net *net, int input_sz,
 }
 
 void deinit_qlearning(struct qlearning *qlrn) {
+	for (int i = 0; i < qlrn->exp_cnt; i++) {
+		release(qlrn->exp_list[i].state0);
+		release(qlrn->exp_list[i].state1);
+	}
 	release(qlrn->exp_list);
 	deinit_neural_net(qlrn->target_net);
 	release(qlrn);
@@ -36,51 +40,37 @@ void deinit_qlearning(struct qlearning *qlrn) {
 
 struct experience *get_next_experience(struct qlearning *qlrn) {
 	struct experience *exp = &qlrn->exp_list[qlrn->exp_next];
-	qlrn->exp_next ++;
-	qlrn->exp_next %= qlrn->exp_cnt;
+	qlrn->exp_next = (qlrn->exp_next + 1) % qlrn->exp_cnt;
+	if (qlrn->exp_filled < qlrn->exp_cnt)
+		qlrn->exp_filled++;
 	return exp;
 }
 
 struct experience *get_rand_experience(struct qlearning *qlrn) {
-	int rnd = random() % qlrn->exp_cnt;
-	for (int i = 0; i < qlrn->exp_cnt; i++) {
-		int idx = rnd + i;
-		idx %= qlrn->exp_cnt;
-		if (!qlrn->exp_list[idx].screen0)
-			qlrn->exp_list[idx].empty = 1;
-
-		if (!qlrn->exp_list[idx].empty)
-			return &qlrn->exp_list[idx];
-	}
-	return NULL;
+	if (!qlrn->exp_filled)
+		return NULL;
+	int idx = random() % qlrn->exp_filled;
+	return qlrn->exp_list[idx].empty ? NULL : &qlrn->exp_list[idx];
 }
 
 int qlearning_max_action(struct qlearning *qlrn, struct neural_net *net) {
-	double curr_max_val, *out;;
+	double *out = get_outputs(net);
 	int curr_max_idx = 0;
 
-	calc_activation(net, NULL, 0);
-	out = get_outputs(net);
-	curr_max_val = out[0];
 	for (int i = 1; i < net->nr_outputs; i++) {
-		if (out[i] > curr_max_val) {
-			curr_max_val = out[i];
+		if (out[i] > out[curr_max_idx])
 			curr_max_idx = i;
-		}
 	}
 	return curr_max_idx;
 }
 
-int qlearning_max(struct qlearning *qlrn, struct neural_net *net) {
-	double curr_max_val, *out;;
+double qlearning_max(struct qlearning *qlrn, struct neural_net *net) {
+	double *out = get_outputs(net);
+	double curr_max_val = out[0];
 
-	calc_activation(net, NULL, 0);
-	out = get_outputs(net);
-	curr_max_val = out[0];
 	for (int i = 1; i < net->nr_outputs; i++) {
-		if (out[i] > curr_max_val) {
+		if (out[i] > curr_max_val)
 			curr_max_val = out[i];
-		}
 	}
 	return curr_max_val;
 }

@@ -89,9 +89,7 @@ struct breakout *init_breakout(void) {
 		return NULL;
 	}
 
-	scr->ren = SDL_CreateRenderer(scr->win, -1,
-				SDL_RENDERER_ACCELERATED |
-				SDL_RENDERER_PRESENTVSYNC);
+	scr->ren = SDL_CreateRenderer(scr->win, -1, SDL_RENDERER_ACCELERATED);
 	if (!scr->ren) {
 		printf("SDL_CreateRenderer Error: %s\n", SDL_GetError());
 		if (!scr->win)
@@ -111,14 +109,16 @@ struct breakout *init_breakout(void) {
 }
 
 int breakout_get_screen(struct breakout *brk, double **dst, int sz) {
+	static const double col_val[3] = { 1.0, 0.5, 0.05 };
 	struct breakout_screen *scr = brk->scr;
 	int len = (scr->buffer_sz / 3) > sz ? sz : scr->buffer_sz / 3;
 
 	for (int i = 0; i < len; i++) {
-		double val = 0;
+		double val = 0.0;
 		for (int j = 0; j < 3; j++)
-			val = (scr->buffer[i * 3 + j]) ? j + 1 : val;
-		(*dst)[i] = (double)val;
+			if (scr->buffer[i * 3 + j])
+				val = col_val[j];
+		(*dst)[i] = val;
 	}
 
 	return 0;
@@ -145,9 +145,9 @@ void breakout_reset(struct breakout *brk) {
 		blck = next;
 	}
 	
-	brk->ball_pos_x = (SCREEN_WIDTH / 4);
+	brk->ball_pos_x = 4 + (random() % (SCREEN_WIDTH - 8));
 	brk->ball_pos_y = (SCREEN_HEIGHT / 2);
-	brk->ball_vel_x = -1;
+	brk->ball_vel_x = (random() % 2) ? 1 : -1;
 	brk->ball_vel_y = 1;
 	brk->game_over = 0;
 	brk->score = 0;
@@ -256,8 +256,8 @@ static void update_ball(struct breakout *brk, int paddle_vel_x) {
 
 		if (blck->draw && (((ball_edge_x1 == blck_edge_x1) ||
 				(ball_edge_x0 == blck_edge_x0)) && 
-				(((ball_edge_y0 <= blck_edge_y0) &&
-				(ball_edge_y0 >= blck_edge_y1)) ||
+				(((ball_edge_y0 >= blck_edge_y0) &&
+				(ball_edge_y0 <= blck_edge_y1)) ||
 				(((ball_edge_y1 >= blck_edge_y0) &&
 				(ball_edge_y1 <= blck_edge_y1)))))) {
 			col = 1;
@@ -269,6 +269,7 @@ static void update_ball(struct breakout *brk, int paddle_vel_x) {
 				brk->score++;
 				break;
 			} else {
+				brk->paddle_hit = 1;
 				brk->ball_vel_x += paddle_vel_x;
 			}
 		}
@@ -298,45 +299,41 @@ int breakout_run(struct breakout *brk) {
 	int ret = 1;
 	int paddle_vel_x = 0, paddle_vel_y = 0;
 
-	while (SDL_PollEvent(&event)) {
-		if (event.type == SDL_QUIT)
-			ret = -1;
-		if (event.type == SDL_KEYDOWN) {
-			if (brk->human_input) {
+	static uint32_t last_tick = 0;
+	int do_ui = brk->human_input || (SDL_GetTicks() - last_tick >= 16);
+	if (do_ui) {
+		last_tick = SDL_GetTicks();
+		while (SDL_PollEvent(&event)) {
+			if (event.type == SDL_QUIT)
+				ret = -1;
+			if (event.type == SDL_KEYDOWN && brk->human_input) {
 				if ((char)event.key.keysym.sym == 'a')
 					paddle_vel_x += -1;
 				if ((char)event.key.keysym.sym == 'd')
 					paddle_vel_x += 1;
-//				if ((char)event.key.keysym.sym == 'w')
-//					paddle_vel_y = -1;
-//				if ((char)event.key.keysym.sym == 's')
-//					paddle_vel_y = 1;
 				if ((char)event.key.keysym.sym == 'r')
 					breakout_reset(brk);
-				change_paddle_pos(brk, paddle_vel_x,
-							paddle_vel_y);
+				change_paddle_pos(brk, paddle_vel_x, paddle_vel_y);
 			}
 		}
 	}
 
+	brk->paddle_hit = 0;
+	update_ball(brk, paddle_vel_x);
 	if (brk->score == brk->nr_blocks)
 		brk->game_over = 1;
 
-	if (brk->game_over)
-		return 0;
-
-	update_ball(brk, paddle_vel_x);
-
-	memset(scr->buffer, 0, scr->buffer_sz);
-	draw_blocks(brk);
-	draw_block(brk, COL_RED, brk->ball_pos_x, brk->ball_pos_y,
-				BALL_WIDTH, BALL_WIDTH);
-
-	SDL_UpdateTexture(scr->buf_txt, NULL, scr->buffer, scr->width * 3);
-	SDL_RenderClear(scr->ren);
-	SDL_RenderCopy(scr->ren, scr->buf_txt, NULL, NULL);
-	SDL_RenderPresent(scr->ren);
+	if (do_ui) {
+		memset(scr->buffer, 0, scr->buffer_sz);
+		draw_blocks(brk);
+		draw_block(brk, COL_RED, brk->ball_pos_x, brk->ball_pos_y,
+					BALL_WIDTH, BALL_WIDTH);
+		SDL_UpdateTexture(scr->buf_txt, NULL, scr->buffer, scr->width * 3);
+		SDL_RenderClear(scr->ren);
+		SDL_RenderCopy(scr->ren, scr->buf_txt, NULL, NULL);
+		SDL_RenderPresent(scr->ren);
+	}
 	if (brk->human_input)
 		SDL_Delay(1000 / 15);
-	return ret;
+	return (ret < 0) ? ret : !brk->game_over;
 };

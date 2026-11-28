@@ -13,13 +13,11 @@ static double dsigmoid(double x) {
 }
 
 static double relu(double x) {
-//	return (x <= 0.0f) ? 0.0f : x;
-	return (x < 0.0f) ? 0.00001f : x;	// leaky ReLu for healthy neurons
+	return (x < 0.0) ? 0.01 * x : x;
 }
 
 static double drelu(double x) {
-//	return (x < 0) ? 0 : 1;
-	return (x == 0.0f) ? 0.0f : 1.0f;
+	return (x < 0.0) ? 0.01 : 1.0;
 }
 
 void shuffle_array(int *array, int size) {
@@ -36,12 +34,18 @@ void shuffle_array(int *array, int size) {
 struct layer *init_layer(struct layer *prev, struct layer *next, int sz) {
 	struct layer *lyr = (struct layer *)alloc(sizeof(struct layer));
 	lyr->biases = (double *)alloc(sz * sizeof(double));
+	lyr->gb = (double *)alloc(sz * sizeof(double));
+	lyr->mb = (double *)alloc(sz * sizeof(double));
+	lyr->vb = (double *)alloc(sz * sizeof(double));
 	if (prev) {
-		lyr->weights =
-			(double *)alloc(prev->size * sz * sizeof(double));
-	
-		for (int i = 0; i < prev->size * sz; i++)
-			lyr->weights[i] = drand();
+		int n = prev->size * sz;
+		lyr->weights = (double *)alloc(n * sizeof(double));
+		lyr->gw = (double *)alloc(n * sizeof(double));
+		lyr->mw = (double *)alloc(n * sizeof(double));
+		lyr->vw = (double *)alloc(n * sizeof(double));
+		double scale = sqrt(2.0 / prev->size);
+		for (int i = 0; i < n; i++)
+			lyr->weights[i] = (drand() * 2.0 - 1.0) * scale;
 	}
 	lyr->tmp = (double *)alloc(sz * sizeof(double));
 	lyr->deltas = (double *)alloc(sz * sizeof(double));
@@ -99,8 +103,15 @@ static void release_layer(struct layer *layer) {
 	if (layer->prev)
 		layer->prev->next = layer->next ? layer->next : NULL;
 	release(layer->biases);
-	if (layer->weights)
+	release(layer->gb);
+	release(layer->mb);
+	release(layer->vb);
+	if (layer->weights) {
 		release(layer->weights);
+		release(layer->gw);
+		release(layer->mw);
+		release(layer->vw);
+	}
 	release(layer->tmp);
 	release(layer->deltas);
 	release(layer);
@@ -173,7 +184,8 @@ static void calc_layer_activation(struct neural_net *net, struct layer *lyr) {
 		for (int j = 0; j < prev->size; j++)
 			act += lyr->weights[i * prev->size + j] *
 							prev->tmp[j];
-		lyr->tmp[i] = net->activ(act);
+		lyr->tmp[i] = (net->linear_output && lyr == net->output) ?
+					act : net->activ(act);
 	}
 	if (next)
 		calc_layer_activation(net, next);
@@ -210,7 +222,8 @@ static void calc_layer_deltas(struct neural_net *net, struct layer *lyr,
 					next->weights[j * lyr->size + i];
 			}
 		}
-		lyr->deltas[i] = delta * net->d_activ(lyr->tmp[i]);
+		lyr->deltas[i] = (net->linear_output && lyr == net->output) ?
+					delta : delta * net->d_activ(lyr->tmp[i]);
 	}
 	if (prev && prev != net->input)
 		calc_layer_deltas(net, prev, NULL);
@@ -237,6 +250,40 @@ static void apply_layer_deltas(struct neural_net *net, struct layer *lyr,
 
 void apply_deltas(struct neural_net *net, double learning_rate) {
 	apply_layer_deltas(net, net->output, learning_rate);
+}
+
+void accum_deltas(struct neural_net *net) {
+	for (struct layer *l = net->input->next; l; l = l->next) {
+		for (int i = 0; i < l->size; i++) {
+			l->gb[i] += l->deltas[i];
+			for (int j = 0; j < l->prev->size; j++)
+				l->gw[i * l->prev->size + j] += l->prev->tmp[j] * l->deltas[i];
+		}
+	}
+}
+
+void adam_step(struct neural_net *net, int batch_size, double lr) {
+	const double b1 = 0.9, b2 = 0.999, eps = 1e-8;
+	net->step++;
+	double c1 = 1.0 - pow(b1, net->step), c2 = 1.0 - pow(b2, net->step);
+	double inv_b = 1.0 / batch_size;
+	for (struct layer *l = net->input->next; l; l = l->next) {
+		for (int i = 0; i < l->size; i++) {
+			double g = l->gb[i] * inv_b;
+			l->mb[i] = b1 * l->mb[i] + (1.0 - b1) * g;
+			l->vb[i] = b2 * l->vb[i] + (1.0 - b2) * g * g;
+			l->biases[i] += lr * (l->mb[i] / c1) / (sqrt(l->vb[i] / c2) + eps);
+			l->gb[i] = 0.0;
+		}
+		int n = l->prev->size * l->size;
+		for (int i = 0; i < n; i++) {
+			double g = l->gw[i] * inv_b;
+			l->mw[i] = b1 * l->mw[i] + (1.0 - b1) * g;
+			l->vw[i] = b2 * l->vw[i] + (1.0 - b2) * g * g;
+			l->weights[i] += lr * (l->mw[i] / c1) / (sqrt(l->vw[i] / c2) + eps);
+			l->gw[i] = 0.0;
+		}
+	}
 }
 
 static void zero_layer_deltas(struct neural_net *net, struct layer *lyr) {
@@ -331,6 +378,7 @@ void copy_neural_net(struct neural_net *in, struct neural_net **out) {
 	if (!new) {
 		new = init_neural_net(in->nr_inputs, in->nr_outputs,
 				in->nr_hidden, in->hidden_size);
+		new->linear_output = in->linear_output;
 		new->activ = in->activ;
 		new->d_activ = in->d_activ;
 	}
@@ -353,4 +401,16 @@ void copy_neural_net(struct neural_net *in, struct neural_net **out) {
 		}
 	}
 	*out = new;
+}
+
+void soft_copy_neural_net(struct neural_net *in, struct neural_net *out, double tau) {
+	struct layer *a = in->input->next, *b = out->input->next;
+	while (a && b) {
+		for (int i = 0; i < b->size; i++)
+			b->biases[i] += tau * (a->biases[i] - b->biases[i]);
+		for (int i = 0; i < b->prev->size * b->size; i++)
+			b->weights[i] += tau * (a->weights[i] - b->weights[i]);
+		a = a->next;
+		b = b->next;
+	}
 }

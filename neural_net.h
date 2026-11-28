@@ -24,6 +24,7 @@ struct layer {
 	double *weights;
 	double *tmp; // store to avoid recalculation activation function
 	double *deltas;
+	double *gw, *gb, *mw, *mb, *vw, *vb;
 };
 
 struct neural_net {
@@ -34,6 +35,8 @@ struct neural_net {
 	struct layer *input;
 	struct layer *output;
 	struct layer *hidden;
+	int linear_output;
+	int step;
 	double (*activ)(double);
 	double (*d_activ)(double);
 };
@@ -61,12 +64,15 @@ void calc_activation(struct neural_net *net, double *inputs, int nr_inputs);
 double *get_outputs(struct neural_net *net);
 void calc_deltas(struct neural_net *net, double *outputs);
 void apply_deltas(struct neural_net *net, double learning_rate);
+void accum_deltas(struct neural_net *net);
+void adam_step(struct neural_net *net, int batch_size, double lr);
 void zero_deltas(struct neural_net *net);
 void train(struct neural_net *net, struct training_set *set,
 		int epoch_cnt, double learning_rate);
 void test_training_set(struct neural_net *net, struct training_set *set);
 void dump_neural_net(struct neural_net *net);
 void copy_neural_net(struct neural_net *in, struct neural_net **out);
+void soft_copy_neural_net(struct neural_net *in, struct neural_net *out, double tau);
 void set_sigmoid(struct neural_net *net);
 void set_relu(struct neural_net *net);
 #endif
