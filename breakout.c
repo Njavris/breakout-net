@@ -133,10 +133,16 @@ int breakout_get_score(struct breakout *brk) {
 	return brk->score;
 }
 
+static int slow_mode = 1, slow_pending = 0;
+
 void breakout_reset(struct breakout *brk) {
 	struct block *blck = brk->blck;
 	struct breakout_screen *scr = brk->scr;
 
+	if (slow_pending) {
+		slow_mode = 1;
+		slow_pending = 0;
+	}
 	blck->pos_x = 0;	
 	blck->pos_y = SCREEN_HEIGHT - BLOCK_HEIGHT;	
 	while (blck) {
@@ -300,7 +306,6 @@ int breakout_run(struct breakout *brk) {
 	int paddle_vel_x = 0, paddle_vel_y = 0;
 
 	static uint32_t last_tick = 0;
-	static int slow_mode = 1;
 	int do_ui = brk->human_input || slow_mode || (SDL_GetTicks() - last_tick >= 16);
 	if (do_ui) {
 		last_tick = SDL_GetTicks();
@@ -308,8 +313,12 @@ int breakout_run(struct breakout *brk) {
 			if (event.type == SDL_QUIT)
 				ret = -1;
 			if (event.type == SDL_KEYDOWN) {
-				if (event.key.keysym.sym == SDLK_p && !event.key.repeat)
-					slow_mode = !slow_mode;
+				if (event.key.keysym.sym == SDLK_p && !event.key.repeat) {
+					if (slow_mode)
+						slow_mode = 0;
+					else
+						slow_pending = !slow_pending;
+				}
 				if (brk->human_input) {
 					if ((char)event.key.keysym.sym == 'a')
 						paddle_vel_x += -1;
